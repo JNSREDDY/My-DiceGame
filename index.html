@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dice Race — First to 50</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0e17;
+    --surface: #1a1828;
+    --border: #2e2b45;
+    --p1: #ff6b6b;
+    --p1-glow: #ff6b6b44;
+    --p2: #4ecdc4;
+    --p2-glow: #4ecdc444;
+    --text: #fffffe;
+    --muted: #a7a9be;
+    --gold: #ffd700;
+  }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at 20% 50%, #ff6b6b0a 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 50%, #4ecdc40a 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    letter-spacing: 0.12em;
+    text-align: center;
+    margin-bottom: 8px;
+    background: linear-gradient(90deg, var(--p1), var(--text), var(--p2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .subtitle {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.75rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    margin-bottom: 40px;
+  }
+
+  .game {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 24px;
+    align-items: start;
+    width: 100%;
+    max-width: 900px;
+  }
+
+  .player-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 24px;
+    text-align: center;
+    position: relative;
+    transition: all 0.3s ease;
+  }
+
+  .player-card.active {
+    border-color: var(--player-color);
+    box-shadow: 0 0 30px var(--player-glow), inset 0 0 30px var(--player-glow);
+  }
+
+  .player-card.winner {
+    border-color: var(--gold);
+    box-shadow: 0 0 50px #ffd70055;
+    animation: winPulse 1s ease-in-out infinite alternate;
+  }
+
+  @keyframes winPulse {
+    from { box-shadow: 0 0 30px #ffd70033; }
+    to { box-shadow: 0 0 60px #ffd70088; }
+  }
+
+  .player-card[data-player="1"] { --player-color: var(--p1); --player-glow: var(--p1-glow); }
+  .player-card[data-player="2"] { --player-color: var(--p2); --player-glow: var(--p2-glow); }
+
+  .player-label {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.5rem;
+    letter-spacing: 0.2em;
+    color: var(--player-color);
+    margin-bottom: 4px;
+  }
+
+  .player-name {
+    font-size: 0.7rem;
+    letter-spacing: 0.25em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  .score-display {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 5rem;
+    line-height: 1;
+    color: var(--text);
+    margin-bottom: 4px;
+    transition: all 0.2s ease;
+  }
+
+  .score-max {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.2em;
+    margin-bottom: 20px;
+  }
+
+  /* Progress bar */
+  .progress-track {
+    background: var(--border);
+    border-radius: 99px;
+    height: 8px;
+    overflow: hidden;
+    margin-bottom: 20px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--player-color);
+    width: 0%;
+    transition: width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow: 0 0 8px var(--player-color);
+  }
+
+  .last-roll {
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    min-height: 20px;
+  }
+
+  .last-roll span {
+    color: var(--player-color);
+    font-size: 0.85rem;
+  }
+
+  /* Turn badge */
+  .turn-badge {
+    position: absolute;
+    top: -12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--player-color);
+    color: var(--bg);
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border-radius: 99px;
+    font-weight: 500;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .player-card.active .turn-badge { opacity: 1; }
+
+  /* Center panel */
+  .center-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    padding-top: 20px;
+  }
+
+  /* Dice */
+  .dice-wrap {
+    perspective: 600px;
+  }
+
+  .dice {
+    width: 90px;
+    height: 90px;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    padding: 12px;
+    gap: 6px;
+    transition: transform 0.1s;
+  }
+
+  .dice.rolling {
+    animation: diceRoll 0.5s ease;
+  }
+
+  @keyframes diceRoll {
+    0%   { transform: rotateX(0deg) rotateY(0deg); }
+    25%  { transform: rotateX(180deg) rotateY(90deg) scale(1.1); }
+    50%  { transform: rotateX(360deg) rotateY(180deg) scale(0.95); }
+    75%  { transform: rotateX(270deg) rotateY(270deg) scale(1.05); }
+    100% { transform: rotateX(360deg) rotateY(360deg); }
+  }
+
+  .dot {
+    border-radius: 50%;
+    background: var(--text);
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .dot.show { opacity: 1; }
+
+  /* Dice face dot patterns */
+  /* Positions: [0-8] = top-left to bottom-right in a 3x3 grid */
+  
+  /* Roll button */
+  .roll-btn {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.4rem;
+    letter-spacing: 0.2em;
+    padding: 14px 32px;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    background: linear-gradient(135deg, var(--p1), var(--p2));
+    color: var(--bg);
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.15s, opacity 0.15s;
+  }
+
+  .roll-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: white;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .roll-btn:hover::before { opacity: 0.1; }
+  .roll-btn:active { transform: scale(0.95); }
+  .roll-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .vs-text {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.2rem;
+    letter-spacing: 0.3em;
+    color: var(--muted);
+  }
+
+  /* Status message */
+  .status {
+    text-align: center;
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    min-height: 20px;
+    margin-top: 8px;
+  }
+
+  /* Winner overlay */
+  .winner-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #0f0e17cc;
+    backdrop-filter: blur(8px);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .winner-overlay.show { display: flex; }
+
+  .winner-banner {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(3rem, 10vw, 7rem);
+    letter-spacing: 0.1em;
+    animation: popIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes popIn {
+    from { transform: scale(0); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .winner-sub {
+    color: var(--muted);
+    font-size: 0.8rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    margin-top: -10px;
+    margin-bottom: 40px;
+  }
+
+  .restart-btn {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.2rem;
+    letter-spacing: 0.2em;
+    padding: 14px 40px;
+    background: transparent;
+    border: 2px solid var(--gold);
+    color: var(--gold);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .restart-btn:hover {
+    background: var(--gold);
+    color: var(--bg);
+  }
+
+  /* Confetti dots */
+  .confetti {
+    position: fixed;
+    top: -10px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    animation: fall linear forwards;
+    pointer-events: none;
+  }
+
+  @keyframes fall {
+    to { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+  }
+
+  @media (max-width: 640px) {
+    .game { grid-template-columns: 1fr; grid-template-rows: auto auto auto; }
+    .center-panel { flex-direction: row; flex-wrap: wrap; justify-content: center; padding: 0; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Dice Race</h1>
+<p class="subtitle">First to 50 wins</p>
+
+<div class="game">
+  <!-- Player 1 -->
+  <div class="player-card active" data-player="1" id="card1">
+    <div class="turn-badge">Your Turn</div>
+    <div class="player-label">Player 1</div>
+    <div class="player-name">The Red</div>
+    <div class="score-display" id="score1">0</div>
+    <div class="score-max">/ 50</div>
+    <div class="progress-track"><div class="progress-fill" id="prog1"></div></div>
+    <div class="last-roll" id="last1">No roll yet</div>
+  </div>
+
+  <!-- Center -->
+  <div class="center-panel">
+    <div class="vs-text">VS</div>
+    <div class="dice-wrap">
+      <div class="dice" id="dice">
+        <div class="dot" id="d0"></div>
+        <div class="dot" id="d1"></div>
+        <div class="dot" id="d2"></div>
+        <div class="dot" id="d3"></div>
+        <div class="dot" id="d4"></div>
+        <div class="dot" id="d5"></div>
+        <div class="dot" id="d6"></div>
+        <div class="dot" id="d7"></div>
+        <div class="dot" id="d8"></div>
+      </div>
+    </div>
+    <button class="roll-btn" id="rollBtn" onclick="rollDice()">🎲 Roll</button>
+    <div class="status" id="statusMsg">Player 1's turn</div>
+  </div>
+
+  <!-- Player 2 -->
+  <div class="player-card" data-player="2" id="card2">
+    <div class="turn-badge">Your Turn</div>
+    <div class="player-label">Player 2</div>
+    <div class="player-name">The Teal</div>
+    <div class="score-display" id="score2">0</div>
+    <div class="score-max">/ 50</div>
+    <div class="progress-track"><div class="progress-fill" id="prog2"></div></div>
+    <div class="last-roll" id="last2">No roll yet</div>
+  </div>
+</div>
+
+<!-- Winner Overlay -->
+<div class="winner-overlay" id="winnerOverlay">
+  <div class="winner-banner" id="winnerBanner"></div>
+  <div class="winner-sub">Reached 50 first! 🏆</div>
+  <button class="restart-btn" onclick="restartGame()">Play Again</button>
+</div>
+
+<script>
+  // Dot patterns for each dice face (indices in 3x3 grid)
+  const patterns = {
+    1: [4],
+    2: [2, 6],
+    3: [2, 4, 6],
+    4: [0, 2, 6, 8],
+    5: [0, 2, 4, 6, 8],
+    6: [0, 2, 3, 5, 6, 8]
+  };
+
+  let scores = [0, 0];
+  let currentPlayer = 0; // 0 = player 1, 1 = player 2
+  let isRolling = false;
+  const TARGET = 50;
+
+  function showDice(num) {
+    for (let i = 0; i < 9; i++) {
+      document.getElementById('d' + i).classList.remove('show');
+    }
+    patterns[num].forEach(i => document.getElementById('d' + i).classList.add('show'));
+  }
+
+  function rollDice() {
+    if (isRolling) return;
+    isRolling = true;
+    document.getElementById('rollBtn').disabled = true;
+
+    const dice = document.getElementById('dice');
+    dice.classList.add('rolling');
+
+    // Animate random dice during roll
+    let flickers = 0;
+    const flicker = setInterval(() => {
+      showDice(Math.floor(Math.random() * 6) + 1);
+      flickers++;
+      if (flickers > 8) {
+        clearInterval(flicker);
+        const result = Math.floor(Math.random() * 6) + 1;
+        showDice(result);
+        dice.classList.remove('rolling');
+        applyScore(result);
+      }
+    }, 60);
+  }
+
+  function applyScore(result) {
+    const p = currentPlayer;
+    scores[p] += result;
+    if (scores[p] > TARGET) scores[p] = TARGET; // cap at 50
+
+    // Update UI
+    document.getElementById('score' + (p + 1)).textContent = scores[p];
+    document.getElementById('prog' + (p + 1)).style.width = (scores[p] / TARGET * 100) + '%';
+    const lastEl = document.getElementById('last' + (p + 1));
+    lastEl.innerHTML = `Last roll: <span>+${result}</span>`;
+
+    // Animate score bump
+    const scoreEl = document.getElementById('score' + (p + 1));
+    scoreEl.style.transform = 'scale(1.3)';
+    scoreEl.style.color = p === 0 ? 'var(--p1)' : 'var(--p2)';
+    setTimeout(() => {
+      scoreEl.style.transform = '';
+      scoreEl.style.color = '';
+    }, 300);
+
+    if (scores[p] >= TARGET) {
+      setTimeout(() => showWinner(p), 300);
+      return;
+    }
+
+    // Switch turn
+    currentPlayer = 1 - currentPlayer;
+    updateActiveCard();
+    isRolling = false;
+    document.getElementById('rollBtn').disabled = false;
+    document.getElementById('statusMsg').textContent = `Player ${currentPlayer + 1}'s turn`;
+  }
+
+  function updateActiveCard() {
+    document.getElementById('card1').classList.toggle('active', currentPlayer === 0);
+    document.getElementById('card2').classList.toggle('active', currentPlayer === 1);
+  }
+
+  function showWinner(p) {
+    const name = p === 0 ? 'Player 1 Wins!' : 'Player 2 Wins!';
+    const color = p === 0 ? 'var(--p1)' : 'var(--p2)';
+    const banner = document.getElementById('winnerBanner');
+    banner.textContent = name;
+    banner.style.color = color;
+    document.getElementById('card' + (p + 1)).classList.add('winner');
+    document.getElementById('winnerOverlay').classList.add('show');
+    spawnConfetti(color);
+  }
+
+  function spawnConfetti(color) {
+    const colors = ['#ff6b6b', '#4ecdc4', '#ffd700', '#ffffff', '#ff9f43', '#a29bfe'];
+    for (let i = 0; i < 60; i++) {
+      setTimeout(() => {
+        const el = document.createElement('div');
+        el.className = 'confetti';
+        el.style.left = Math.random() * 100 + 'vw';
+        el.style.background = colors[Math.floor(Math.random() * colors.length)];
+        el.style.width = (Math.random() * 10 + 5) + 'px';
+        el.style.height = el.style.width;
+        el.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+        el.style.animationDuration = (Math.random() * 2 + 1.5) + 's';
+        el.style.animationDelay = Math.random() * 0.5 + 's';
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 4000);
+      }, i * 30);
+    }
+  }
+
+  function restartGame() {
+    scores = [0, 0];
+    currentPlayer = 0;
+    isRolling = false;
+    ['1','2'].forEach(p => {
+      document.getElementById('score' + p).textContent = '0';
+      document.getElementById('prog' + p).style.width = '0%';
+      document.getElementById('last' + p).textContent = 'No roll yet';
+      document.getElementById('card' + p).classList.remove('winner');
+    });
+    updateActiveCard();
+    document.getElementById('rollBtn').disabled = false;
+    document.getElementById('statusMsg').textContent = "Player 1's turn";
+    document.getElementById('winnerOverlay').classList.remove('show');
+    // Reset dice
+    for (let i = 0; i < 9; i++) document.getElementById('d' + i).classList.remove('show');
+  }
+</script>
+</body>
+</html>
